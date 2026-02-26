@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Maze Game with Highscore & coach</title>
+  <style>
+    /* General styling */
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: background-color 0.3s, color 0.3s;
+    }
+    div#showHideControls {
+  display: block;
+  position: relative;
+  font-size: 2rem;
+  z-index: 99;
+  background-color: #f0f0f099;
+}
+
+div#controls {
+  position: fixed;
+  top: 2%;
+  right: 2%;
+  background-color: #fff;
+  padding: 2px;
+  z-index: 10;
+  display: block;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-end;
+  justify-content: flex-end;
+  max-width: min-content;
+  max-height: 94vh;
+  flex-shrink: 0.5;
+  /* overflow: hidden; */
+  align-content: stretch;
+  /* flex-wrap: wrap-reverse; */
+}
+
+#controls * {
+  margin: auto 1%;
+  box-sizing: content-box;
+  display: inline-block;
+  margin: auto 1px auto 5px;
+}
+    
+/* Progress area fixed at the bottom */
+#progress {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background-color: #fff;
+  padding: 0.2rem 0.5rem;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  height: 2rem;
+  font-size: 1rem;
+  line-height: 2rem;
+  overflow: hidden;
+}
+
+/* Ensure any headings within progress are inline and have no extra margins */
+#progress span, 
+#progress h5, 
+#progress strong {
+  display: inline;
+  margin: 0;
+  padding: 0;
+}
+
+/* Visual progress bar behind the progress text */
+#progressBar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 0.5rem; /* less than 2rem so it fits nicely */
+  background-color: #ddd;
+  width: 100%;
+  z-index: -1;
+}
+#progressBarFilled {
+  height: 100%;
+  background-color: #76c7c0;
+  width: 0;
+}
+
+/* Optional: force text to not wrap */
+#progress * {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+    /* Maze grid in the center */
+    #grid {
+      display: grid;
+      position: absolute;
+      top: 50px;
+      bottom: 50px;
+      left: 0;
+      right: 0;
+      margin: 1px auto;
+      transition: transform 0.2s ease-in-out;
+    }
+    /* Cell styles */
+    .grid-item {
+      border: 1px solid #ddd;
+      box-sizing: border-box;
+    }
+    .wall {
+      background-color: black;
+    }
+    .maze-path {
+      background-color: white;
+    }
+    .start-cell {
+      background-color: rgb(251, 255, 0);
+      border: 2px groove #90ff0f91;
+      border-radius: 50%;
+    }
+    .end-cell {
+      background-color: orange;
+      position: relative;
+    }
+    .dead-end {
+      outline: 2px dashed magenta;
+    }
+    /* Dark mode styles */
+    body.dark-mode {
+      background-color: #333;
+      color: #eee;
+    }
+    body.dark-mode #controls,
+    body.dark-mode #progress {
+      background-color: #222;
+      color: #eee;
+    }
+    body.dark-mode .grid-item {
+      border-color: #444;
+    }
+    /* Instruction overlay */
+    #coach {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background-color: rgba(255, 255, 255, 0.95);
+      padding: 1%;
+      border: 2px solid #333;
+      z-index: 20;
+      display: none;
+      max-width: 75vw;
+      max-height: 75vh;
+      overflow-x: hidden;
+      overflow-y: auto;
+      min-height: fit-content;
+      min-width: fit-content;
+      flex-direction: column;
+      justify-content: stretch;
+      align-content: space-evenly;
+    }
+    #topbar {
+      position: fixed;
+      top: 1%;
+      left: 1%;
+      right: 1%;
+      display: inline-flex;
+      width: 100%;
+      z-index: 99;
+    }
+    p {
+    margin: 0.25rem;
+    display: inline-flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: stretch;
+    justify-content: space-between;
+    align-content: stretch;
+    max-width: 100%;
+    max-height: max-content;
+    letter-spacing: normal;
+    }
+    </style>
+</head>
+<body>
+  <div id="topbar">
+    <div id="showHideControls">⚙️</div>
+    <label><input type="checkbox" id="goBackInput" /> Unlock 🔙 Travel</label>
+  </div>
+  <div id="controls">
+
+    <label>Width: <input type="number" id="widthIn" value="15" min="5" step="2" /></label>
+    <label>Height: <input type="number" id="heightIn" value="15" min="5" step="2" /></label>
+    <button id="refreshButton">Regenerate Maze</button>
+    <label><input type="checkbox" id="themeToggle" /> Dark Mode</label>
+    <label>Difficulty:
+      <select id="difficultySelect">
+        <option value="easy">Easy</option>
+        <option value="medium" selected>Medium</option>
+        <option value="hard">Hard</option>
+      </select>
+    </label>
+    <button id="resetButton">Reset Game</button>
+    <button id="pauseButton">Pause Timer</button>
+    <button id="undoButton" disabled>Undo Move</button>
+    <button id="showcoach">Show coach</button>
+  </div>
+  <div id="grid">
+  </div>
+  <div id="progress">
+    Progress: <span id="progressCount">0%</span>
+    <div id="progressBar" class="progress-bar">
+      <div id="progressBarFilled" class="progress-bar-filled"></div>
+    </div>
+    Time: <span id="timer">00:00</span>
+    Score: <span id="score">0</span>
+    <span><h5>Stopwatch: <strong id="timer">00:00</strong></h5></span>
+    <span><h5>Score: <strong id="score">0</strong> of <strong id="maxScore">0</strong></h5></span>
+    <span><h5>Highscore: <strong  id="highscore">0</strong></h5></span>
+  </div>
+  <!-- Instruction Overlay -->
+  <div id="coach">
+    <h2>How to Play</h2>
+    <p>Use the arrow keys (or swipe) to move the player.</p>
+    <p>If "Unlock 🔙 Travel" is unchecked, every cell you leave turns into a wall—so plan your route carefully!</p>
+    <p>Collect bonus points by visiting dead ends (cells with only one path).</p>
+    <p>The timer counts down your performance; time penalties will be deducted from your score.</p>
+    <p>When you finish the maze, you get bonus points and progress to a larger maze. Your scores accumulate toward a highscore.</p>
+    <button id="closecoach">Close</button>
+  </div>
+
+  <script>
+    function getControls() {
+
+    }
+    const dqsi = (qs) => {
+      return document.querySelector(`#${qs}`);
+    }
+    const objEls = {
+      controls: {
+        pane: dqsi(`controls`),
+        show: dqsi(`showHideControls`),
+        theme: dqsi(`themeToggle`),
+        maze: {
+          size: {x: dqsi(`widthIn`), y: dqsi(`heightIn`)},
+          regen: dqsi(`refreshButton`),
+          revdir: dqsi(`goBackInput`),
+          difsel: dqsi(`difficultySelect`),
+          reset: dqsi(`resetButton`),
+          pause: dqsi(`pauseButton`),
+          undo: dqsi(`undoButton`),
+          info: dqsi(`showcoach`),
+        }
+      },
+      hud: {
+        box: dqsi(`progress`),
+        count: dqsi(`progressCount`),
+        bar: dqsi(`progressBar`),
+        fill: dqsi(`progressBarFilled`),
+        time: dqsi(`timer`),
+        score: dqsi(`score`),
+        hiscore: dqsi(`highscore`)
+      }
+    }
+
+    objEls.controls.show.addEventListener('click', (e) => {
+      const _cp = objEls.controls.pane;
+      const _cpsd = _cp.style.display || getComputedStyle(_cp).display;
+      let _nsd = _cpsd === `none` ? `flex` : `none`;
+      _cp.style.display = _nsd;
+    })
+    // ---------------- Global Variables & State ----------------
+    let rows, columns, maze, mazecells, currentX, currentY, startTime, timerInterval, isTimerPaused = false, timeElapsed = 0;
+    let score = 0, movePoints = 1, deadEndBonus = 10, finishBonus = 100, timePenaltyPerSec = 1;
+    let collectedDeadEnds = 0;
+    let previousMoves = [];
+    let highscore = Number(localStorage.getItem("MazeHighscore")) || 0;
+    const mazeState = { start: {}, current: {}, previous: {} };
+    const _state = { cells: [], walls: [], paths: [], player: [], progress: 0 };
+
+    // Update highscore display
+    document.getElementById("highscore").innerText = highscore;
+
+    // ---------------- State Functions ----------------
+    function saveState(phase = "current") {
+      localStorage.setItem("Maze_" + phase + "State", JSON.stringify(mazeState[phase]));
+    }
+    function loadState(phase = "current") {
+      const savedState = JSON.parse(localStorage.getItem("Maze_" + phase + "State"));
+      if (savedState) {
+        mazeState[phase] = savedState;
+      }
+    }
+    function getState(data = [[]]) {
+      const s = Object.assign({}, _state);
+      try {
+        s.cells = data;
+        data.forEach((row, ri) => {
+          if (Array.isArray(row)) {
+            row.forEach((cell, ci) => {
+              if (cell) {
+                s.paths.push([ri, ci]);
+              } else {
+                s.walls.push([ri, ci]);
+              }
+            });
+          }
+        });
+      } catch (error) {
+        console.error(error);
+      }
+      const gridItems = Array.from(document.querySelectorAll(".grid-item"));
+      gridItems.forEach((c, i) => {
+        const x = Math.floor(i / columns);
+        const y = i % columns;
+        if (c.classList.contains("start-cell")) s.start = [x, y];
+        if (c.classList.contains("end-cell")) s.end = [x, y];
+      });
+      s.player = s.start;
+      s.progress = Math.floor((s.walls.length / gridItems.length) * 100);
+      s.rows = rows;
+      s.columns = columns;
+      return s;
+    }
+
+    // ---------------- Maze Functions ----------------
+    function isValid(x, y) {
+      return x >= 0 && x < rows && y >= 0 && y < columns;
+    }
+    function generateMaze(x, y) {
+      maze[x][y] = true;
+      const directions = [[-2, 0], [2, 0], [0, -2], [0, 2]];
+      directions.sort(() => Math.random() - 0.5);
+      for (const [dx, dy] of directions) {
+        let newX = x + dx;
+        let newY = y + dy;
+        if (isValid(newX, newY) && !maze[newX][newY]) {
+          maze[x + dx / 2][y + dy / 2] = true;
+          generateMaze(newX, newY);
+        }
+      }
+      // Save initial state after generation.
+      saveState("start");
+    }
+    function calculateCellSize() {
+      const availableWidth = window.innerWidth;
+      const availableHeight = window.innerHeight - 100; // Exclude controls & progress
+      return [Math.floor(availableWidth / columns), Math.floor(availableHeight / rows)];
+    }
+
+    // ---------------- Dead End Detection ----------------
+    function markDeadEnds() {
+      for (let i = 0; i < rows; i++) {
+        for (let j = 0; j < columns; j++) {
+          if (
+            mazecells[i][j].classList.contains("maze-path") ||
+            mazecells[i][j].classList.contains("start-cell") ||
+            mazecells[i][j].classList.contains("end-cell")
+          ) {
+            let count = 0;
+            const neighbors = [
+              [i - 1, j],
+              [i + 1, j],
+              [i, j - 1],
+              [i, j + 1]
+            ];
+            neighbors.forEach(([nx, ny]) => {
+              if (isValid(nx, ny)) {
+                if (
+                  mazecells[nx][ny].classList.contains("maze-path") ||
+                  mazecells[nx][ny].classList.contains("start-cell") ||
+                  mazecells[nx][ny].classList.contains("end-cell")
+                ) {
+                  count++;
+                }
+              }
+            });
+            if (count === 1 &&
+                !mazecells[i][j].classList.contains("dead-end") &&
+                !mazecells[i][j].classList.contains("start-cell") &&
+                !mazecells[i][j].classList.contains("end-cell")
+            ) {
+              mazecells[i][j].classList.add("dead-end");
+            }
+          }
+        }
+      }
+    }
+
+    // ---------------- Regenerate Maze ----------------
+    function regenerateMaze() {
+      rows = parseInt(document.getElementById("heightIn").value);
+      columns = parseInt(document.getElementById("widthIn").value);
+      if (rows % 2 === 0) rows++;
+      if (columns % 2 === 0) columns++;
+
+      maze = Array.from({ length: rows }, () => Array(columns).fill(false));
+      mazecells = Array.from({ length: rows }, () => Array(columns));
+
+      const grid = document.getElementById("grid");
+      grid.innerHTML = "";
+      generateMaze(1, 1);
+      maze[rows - 2][columns - 2] = true;
+
+      const cellSize = calculateCellSize();
+      grid.style.gridTemplateColumns = `repeat(${columns}, ${cellSize[0]}px)`;
+      grid.style.gridTemplateRows = `repeat(${rows}, ${cellSize[1]}px)`;
+
+      for (let i = 0; i < rows; i++) {
+        for (let j = 0; j < columns; j++) {
+          const cell = document.createElement("div");
+          cell.classList.add("grid-item");
+          cell.style.width = `${cellSize}px`;
+          cell.style.height = `${cellSize}px`;
+          if (i === 1 && j === 1) {
+            cell.classList.add("start-cell");
+          } else if (i === rows - 2 && j === columns - 2) {
+            cell.classList.add("end-cell");
+          } else if (maze[i][j]) {
+            cell.classList.add("maze-path");
+          } else {
+            cell.classList.add("wall");
+          }
+          grid.appendChild(cell);
+          mazecells[i][j] = cell;
+        }
+      }
+      markDeadEnds();
+
+      currentX = 1;
+      currentY = 1;
+      startTime = Date.now();
+      timeElapsed = 0;
+      if (timerInterval) clearInterval(timerInterval);
+      timerInterval = setInterval(updateTimer, 1000);
+      score = 0;
+      collectedDeadEnds = 0;
+      document.getElementById("score").innerText = score;
+      document.getElementById("progressCount").innerText = `0%`;
+      mazeState.start = getState(maze);
+      mazeState.current = getState(maze);
+      saveState("start");
+      document.getElementById("undoButton").disabled = true;
+    }
+
+    // ---------------- Movement & Strategic Cell Filling ----------------
+    function moveCell(event) {
+      let newX = currentX, newY = currentY;
+      if (event.key) {
+        switch (event.key) {
+          case "ArrowUp": newX--; break;
+          case "ArrowDown": newX++; break;
+          case "ArrowLeft": newY--; break;
+          case "ArrowRight": newY++; break;
+          default: return;
+        }
+      } else if (event.swipeDirection) {
+        switch (event.swipeDirection) {
+          case "ArrowUp": newX--; break;
+          case "ArrowDown": newX++; break;
+          case "ArrowLeft": newY--; break;
+          case "ArrowRight": newY++; break;
+          default: return;
+        }
+      }
+      if (!isValid(newX, newY)) return;
+      if (mazecells[newX][newY].classList.contains("wall")) return;
+      let previousX = currentX, previousY = currentY;
+      mazecells[currentX][currentY].classList.remove("start-cell");
+      mazecells[currentX][currentY].classList.add("maze-path");
+      currentX = newX;
+      currentY = newY;
+      mazecells[currentX][currentY].classList.add("start-cell");
+      // Award move points
+      score += movePoints;
+      // If the "Unlock 🔙 Travel" toggle is OFF, fill the cell we left.
+      if (!document.getElementById("goBackInput").checked) {
+        mazecells[previousX][previousY].classList.replace("maze-path", "wall");
+      }
+      // Dead-end collection: if entering a dead-end cell, collect bonus.
+      if (mazecells[currentX][currentY].classList.contains("dead-end")) {
+        mazecells[currentX][currentY].classList.remove("dead-end");
+        collectedDeadEnds++;
+        score += deadEndBonus;
+      }
+      // Save state for undo.
+      mazeState.previous = Object.assign({}, mazeState.current);
+      mazeState.current = getState(maze);
+      saveState("current");
+      document.getElementById("undoButton").disabled = false;
+      updateProgress();
+      document.getElementById("score").innerText = score;
+      if (mazecells[currentX][currentY].classList.contains("end-cell")) {
+        // Finish bonus minus time penalty (points deducted per second).
+        let elapsedSeconds = Math.floor((Date.now() - startTime + timeElapsed) / 1000);
+        let timePenalty = elapsedSeconds * timePenaltyPerSec;
+        score += Math.max(finishBonus - timePenalty, 0);
+        document.getElementById("score").innerText = score;
+        // Update highscore if needed.
+        if (score > highscore) {
+          highscore = score;
+          localStorage.setItem("MazeHighscore", highscore);
+          document.getElementById("highscore").innerText = highscore;
+        }
+        mazeCompleted();
+      }
+    }
+
+    function undoMove() {
+      if (mazeState.previous.player) {
+        const [prevX, prevY] = mazeState.previous.player;
+        mazecells[currentX][currentY].classList.remove("start-cell");
+        mazecells[currentX][currentY].classList.add("maze-path");
+        currentX = prevX;
+        currentY = prevY;
+        mazecells[currentX][currentY].classList.add("start-cell");
+        mazeState.current = Object.assign({}, mazeState.previous);
+        saveState("current");
+      }
+    }
+
+    // ---------------- Progress & Timer ----------------
+    function updateProgress() {
+      let totalCells = rows * columns;
+      let wallCells = document.querySelectorAll(".wall").length;
+      let progress = Math.floor((wallCells / totalCells) * 100);
+      let adjustedProgress = Math.max(0, (progress - 50) * 2);
+      document.getElementById("progressCount").innerText = `${adjustedProgress}%`;
+      document.getElementById("progressBarFilled").style.width = `${adjustedProgress}%`;
+    }
+    function mazeCompleted() {
+      alert("Maze Complete! The maze will now regenerate with a larger size.");
+      document.getElementById("widthIn").value = Math.min(columns + 2, 51);
+      document.getElementById("heightIn").value = Math.min(rows + 2, 51);
+      regenerateMaze();
+    }
+    function updateTimer() {
+      if (isTimerPaused) return;
+      let elapsedSeconds = Math.floor((Date.now() - startTime + timeElapsed) / 1000);
+      let minutes = String(Math.floor(elapsedSeconds / 60)).padStart(2, '0');
+      let seconds = String(elapsedSeconds % 60).padStart(2, '0');
+      document.getElementById("timer").innerText = `${minutes}:${seconds}`;
+    }
+
+    function showcoach(){
+      const info = document.querySelector(`#coach`);
+      const dis = info.style.display;
+      const nd = dis === "none" ? "flex" : "none";
+      info.style.display = nd;
+    }
+
+    // ---------------- Additional Controls ----------------
+    function toggleTheme() {
+      document.body.classList.toggle("dark-mode");
+    }
+    function pauseTimer() {
+      if (isTimerPaused) {
+        startTime = Date.now();
+        timerInterval = setInterval(updateTimer, 1000);
+      } else {
+        timeElapsed += Date.now() - startTime;
+        clearInterval(timerInterval);
+      }
+      isTimerPaused = !isTimerPaused;
+      document.getElementById("pauseButton").innerText = isTimerPaused ? "Resume Timer" : "Pause Timer";
+    }
+    // Reset the game: restore the maze to its initial state, apply a score penalty, update state, and update grid.
+    function resetGame() {
+      let startState = JSON.parse(localStorage.getItem("Maze_startState"));
+      if (!startState) {
+        regenerateMaze();
+        return;
+      }
+      rows = startState.rows;
+      columns = startState.columns;
+      maze = startState.cells;
+      const grid = document.getElementById("grid");
+      const cellSize = calculateCellSize();
+      grid.style.gridTemplateColumns = `repeat(${columns}, ${cellSize}px)`;
+      grid.style.gridTemplateRows = `repeat(${rows}, ${cellSize}px)`;
+      for (let i = 0; i < rows; i++) {
+        for (let j = 0; j < columns; j++) {
+          let cell = mazecells[i][j];
+          if (!cell) {
+            cell = document.createElement("div");
+            cell.classList.add("grid-item");
+            grid.appendChild(cell);
+            mazecells[i][j] = cell;
+          }
+          cell.style.width = `${cellSize}px`;
+          cell.style.height = `${cellSize}px`;
+          if (maze[i][j]) {
+            cell.className = "grid-item maze-path";
+          } else {
+            cell.className = "grid-item wall";
+          }
+        }
+      }
+      let [startX, startY] = startState.start;
+      let [endX, endY] = startState.end;
+      mazecells[startX][startY].classList.remove("maze-path", "wall");
+      mazecells[startX][startY].classList.add("start-cell");
+      mazecells[endX][endY].classList.remove("maze-path", "wall");
+      mazecells[endX][endY].classList.add("end-cell");
+      currentX = startX;
+      currentY = startY;
+      // Deduct a penalty (e.g. 50 points) for resetting the level.
+      score = Math.max(score - 50, 0);
+      document.getElementById("score").innerText = score;
+      mazeState.current = startState;
+      mazeState.previous = {};
+      saveState("current");
+      saveState("previous");
+      updateProgress();
+    }
+
+    // ---------------- Touch Controls for Continuous Swipe ----------------
+    let touchStartX = 0, touchStartY = 0, currentSwipeDirection = null, swipeInterval = null;
+const minSwipeDistance = 20; // Minimum movement (in pixels) before considering a swipe
+
+function angleFromStart(currentX, currentY) {
+  // Calculate angle in degrees from start point to current point
+  const deltaX = currentX - touchStartX;
+  const deltaY = currentY - touchStartY;
+  let angle = Math.atan2(deltaY, deltaX) * (180 / Math.PI); 
+  if (angle < 0) angle += 360;
+  return angle;
+}
+
+function getDirectionFromAngle(angle) {
+  // Divide the circle into four quadrants
+  if (angle >= 45 && angle < 135) {
+    return "ArrowDown";
+  } else if (angle >= 135 && angle < 225) {
+    return "ArrowLeft";
+  } else if (angle >= 225 && angle < 315) {
+    return "ArrowUp";
+  } else {
+    return "ArrowRight";
+  }
+}
+
+function handleTouchStart(event) {
+  if (event.touches.length === 1) {
+    const touch = event.touches[0];
+    touchStartX = touch.clientX;
+    touchStartY = touch.clientY;
+    currentSwipeDirection = null;
+  }
+}
+
+function handleTouchMove(event) {
+  if (event.touches.length === 1) {
+    const touch = event.touches[0];
+    const currentX = touch.clientX;
+    const currentY = touch.clientY;
+    const distance = Math.hypot(currentX - touchStartX, currentY - touchStartY);
+    if (distance >= minSwipeDistance) {
+      const angle = angleFromStart(currentX, currentY);
+      currentSwipeDirection = getDirectionFromAngle(angle);
+    }
+    if (!swipeInterval) {
+      swipeInterval = setInterval(() => {
+        if (currentSwipeDirection) {
+          moveCell({ key: currentSwipeDirection, swipeDirection: currentSwipeDirection });
+        }
+      }, 200);
+    }
+    event.preventDefault();
+  }
+}
+
+function handleTouchEnd(event) {
+  if (swipeInterval) {
+    clearInterval(swipeInterval);
+    swipeInterval = null;
+  }
+}
+
+    // ---------------- Event Listeners ----------------
+    window.onload = function() {
+      loadState("start");
+      regenerateMaze();
+      window.addEventListener("keydown", moveCell);
+      document.getElementById("refreshButton").addEventListener("click", regenerateMaze);
+      document.getElementById("themeToggle").addEventListener("change", toggleTheme);
+      document.getElementById("pauseButton").addEventListener("click", pauseTimer);
+      document.getElementById("resetButton").addEventListener("click", resetGame);
+      document.getElementById("undoButton").addEventListener("click", undoMove);
+      document.getElementById("showcoach").addEventListener("click", showcoach);
+      document.getElementById("closecoach").addEventListener("click", showcoach);
+      const grid = document.getElementById("grid");
+      grid.addEventListener("touchstart", handleTouchStart, { passive: false });
+      grid.addEventListener("touchmove", handleTouchMove, { passive: false });
+      grid.addEventListener("touchend", handleTouchEnd, { passive: false });
+    };
+  </script>
+</body>
+</html>
